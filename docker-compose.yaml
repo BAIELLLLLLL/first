@@ -1,0 +1,94 @@
+version: "3"
+
+services:
+  web:
+    container_name: "web"
+    build:
+      context: .
+    command: sh /app/entrypoints.sh
+    ports:
+      - "7001:8000"
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+      - back_media:/app/media
+      - back_static:/app/static
+    depends_on:
+      - db
+
+  db:
+    container_name: "db"
+    image: postgres:14
+    environment:
+      - POSTGRES_DB=${DB_NAME}
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  redis:
+    container_name: "redis"
+    image: redis:7
+    volumes:
+      - redis-data:/data
+
+  celery-worker:
+    container_name: "celery-worker"
+    build:
+      context: .
+    command: celery -A shop_api worker --loglevel=info
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+    depends_on:
+      - redis
+
+  celery-beat:
+    container_name: "celery-beat"
+    build:
+      context: .
+    command: celery -A shop_api beat --loglevel=info
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+    depends_on:
+      - redis
+
+  celery-flower:
+    container_name: "celery-flower"
+    build:
+      context: .
+    command: celery -A shop_api flower --loglevel=info
+    ports:
+      - "5555:5555"
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+    depends_on:
+      - redis
+
+  nginx:
+    container_name: "nginx"
+    image: nginx:1.25
+    ports:
+      - "80:80"
+    depends_on:
+      - web
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf
+      - back_media:/app/media
+      - back_static:/app/static
+
+volumes:
+  db-data:
+  redis-data:
+  back_media:
+  back_static:
+
+
+
+
